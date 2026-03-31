@@ -1,0 +1,529 @@
+---
+import Admin from './index.astro';
+const cookie = Astro.request.headers.get('cookie') || '';
+if (!cookie.match(/auth_token=/)) return Astro.redirect('/admin/login');
+---
+
+<Admin>
+  <form id="postForm" class="editor-layout">
+    <div class="editor-main">
+      <!-- Toolbar (inside editor flow, not sticky) -->
+      <div class="editor-toolbar" id="toolbar"></div>
+
+      <!-- Title -->
+      <div class="title-input-wrap">
+        <input type="text" id="titleInput" placeholder="输入文章标题..." required />
+      </div>
+
+      <!-- Editor -->
+      <div id="editor" class="editor-content"></div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="editor-sidebar">
+      <div class="sidebar-section">
+        <h3>发布</h3>
+        <div class="form-item">
+          <label>别名（Slug）</label>
+          <input type="text" id="slugInput" placeholder="auto-generate-from-title" />
+        </div>
+        <div class="form-item">
+          <label>摘要</label>
+          <textarea id="descInput" rows="3" placeholder="文章简介，用于列表显示"></textarea>
+        </div>
+        <div class="form-item">
+          <label>标签（逗号分隔）</label>
+          <input type="text" id="tagsInput" placeholder="随笔, 技术, 笔记" />
+        </div>
+        <div class="form-item">
+          <label>封面图 URL</label>
+          <input type="text" id="coverInput" placeholder="https://..." />
+        </div>
+        <div class="form-item">
+          <label>状态</label>
+          <select id="draftSelect" style="width:100%;padding:0.5rem;border:1px solid #e2e8f0;border-radius:6px;font-size:0.85rem;">
+            <option value="true">草稿</option>
+            <option value="false">发布</option>
+          </select>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="saveBtn"><i class="ri-save-line"></i>保存</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>图片上传</h3>
+        <div class="upload-area" id="uploadArea">
+          <input type="file" id="fileInput" accept="image/*" style="display:none;" />
+          <button type="button" class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('fileInput').click()">
+            <i class="ri-upload-cloud-line"></i>上传图片
+          </button>
+          <div id="uploadPreview" style="margin-top:0.75rem;display:none;">
+            <img id="uploadedImg" style="max-width:100%;border-radius:8px;" />
+            <input type="text" id="uploadedUrl" readonly style="margin-top:0.5rem;width:100%;padding:0.4rem;font-size:0.8rem;border:1px solid #e2e8f0;border-radius:6px;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>草稿自动保存</h3>
+        <p style="font-size:0.75rem;color:#718096;line-height:1.5;">自动保存到浏览器本地，每30秒一次。关闭页面不会丢失。</p>
+        <button type="button" class="btn btn-ghost" style="width:100%;margin-top:0.5rem;" id="loadDraftBtn"><i class="ri-file-history-line"></i>恢复草稿</button>
+        <button type="button" class="btn btn-ghost" style="width:100%;margin-top:0.25rem;" id="clearDraftBtn"><i class="ri-delete-bin-line"></i>清除草稿</button>
+      </div>
+    </aside>
+  </form>
+</Admin>
+
+<!-- Tiptap + Lowlight -->
+<script>
+  import { Editor } from '@tiptap/core';
+  import StarterKit from '@tiptap/starter-kit';
+  import Image from '@tiptap/extension-image';
+  import Link from '@tiptap/extension-link';
+  import Placeholder from '@tiptap/extension-placeholder';
+  import TextAlign from '@tiptap/extension-text-align';
+  import Highlight from '@tiptap/extension-highlight';
+  import Underline from '@tiptap/extension-underline';
+  import CharacterCount from '@tiptap/extension-character-count';
+  import { createLowlight, common } from 'lowlight';
+  import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+
+  const lowlight = createLowlight(common);
+
+  const DRAFT_KEY = 'blog_editor_draft';
+
+  // ---- Editor Setup ----
+  const editor = new Editor({
+    element: document.getElementById('editor'),
+    extensions: [
+      StarterKit.configure({ codeBlock: false }),
+      CodeBlockLowlight.configure({ lowlight }),
+      Image.configure({ inline: false, allowBase64: true }),
+      Link.configure({ openOnClick: false }),
+      Placeholder.configure({ placeholder: '开始写作...' }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      Highlight.configure({ multicolor: false }),
+      Underline,
+      CharacterCount,
+    ],
+    content: '',
+    editorProps: {
+      attributes: { class: 'prose' },
+    },
+    onUpdate({ editor }) {
+      updateToolbarState();
+      saveDraft();
+      updateCharCount();
+    },
+    onSelectionUpdate({ editor }) {
+      updateToolbarState();
+    },
+  });
+
+  // ---- Build Toolbar Buttons ----
+  const toolbarButtons = [
+    { group: 'heading', buttons: [
+      { cmd: 'toggleHeading', level: 1, label: 'H1', title: '一级标题' },
+      { cmd: 'toggleHeading', level: 2, label: 'H2', title: '二级标题' },
+      { cmd: 'toggleHeading', level: 3, label: 'H3', title: '三级标题' },
+    ]},
+    { divider: true },
+    { group: 'format', buttons: [
+      { cmd: 'toggleBold', label: 'B', html: '<b>B</b>', title: '粗体 (Ctrl+B)' },
+      { cmd: 'toggleItalic', label: 'I', html: '<i>I</i>', title: '斜体 (Ctrl+I)' },
+      { cmd: 'toggleUnderline', label: 'U', html: '<u>U</u>', title: '下划线 (Ctrl+U)' },
+      { cmd: 'toggleStrike', label: 'S', html: '<s>S</s>', title: '删除线' },
+      { cmd: 'toggleCode', label: '<>', html: '<code>&lt;&gt;</code>', title: '行内代码' },
+      { cmd: 'toggleHighlight', label: 'H', html: '<span style="background:#fbbf24;padding:0 3px;border-radius:3px;color:#1a202c;font-weight:700;">H</span>', title: '高亮标记' },
+    ]},
+    { divider: true },
+    { group: 'list', buttons: [
+      { cmd: 'toggleBulletList', label: '≡', title: '无序列表' },
+      { cmd: 'toggleOrderedList', label: '1.', title: '有序列表' },
+      { cmd: 'toggleBlockquote', label: '❝', title: '引用' },
+      { cmd: 'toggleCodeBlock', label: '{ }', title: '代码块' },
+    ]},
+    { divider: true },
+    { group: 'align', buttons: [
+      { cmd: 'setTextAlign', align: 'left', label: '☰', title: '左对齐' },
+      { cmd: 'setTextAlign', align: 'center', label: '≡', title: '居中' },
+      { cmd: 'setTextAlign', align: 'right', label: '☰', title: '右对齐' },
+    ]},
+    { divider: true },
+    { group: 'insert', buttons: [
+      { cmd: 'setLink', label: '🔗', title: '添加链接' },
+      { cmd: 'unsetLink', label: '🔗', title: '移除链接', id: 'unlinkBtn', disabled: true },
+      { cmd: 'insertImage', label: '🖼', title: '插入图片' },
+    ]},
+    { divider: true },
+    { group: 'history', buttons: [
+      { cmd: 'undo', label: '↩', title: '撤销 (Ctrl+Z)' },
+      { cmd: 'redo', label: '↪', title: '重做 (Ctrl+Y)' },
+    ]},
+  ];
+
+  const toolbar = document.getElementById('toolbar');
+  let html = '';
+  for (const item of toolbarButtons) {
+    if (item.divider) {
+      html += '<div class="toolbar-divider"></div>';
+    } else {
+      html += '<div class="toolbar-group">';
+      for (const btn of item.buttons) {
+        const disabled = btn.disabled ? ' disabled' : '';
+        const dataAttrs = btn.level ? ` data-level="${btn.level}"` : (btn.align ? ` data-align="${btn.align}"` : '');
+        html += `<button type="button" class="toolbar-btn" data-command="${btn.cmd}"${dataAttrs} title="${btn.title}"${disabled}>${btn.html || btn.label}</button>`;
+      }
+      html += '</div>';
+    }
+  }
+  html += `<div class="toolbar-spacer"></div>
+    <div class="toolbar-status">
+      <span id="charCount">0 字</span>
+      <span class="autosave-indicator" id="autosaveIndicator"></span>
+    </div>`;
+  toolbar.innerHTML = html;
+
+  window._editorInstance = editor;
+
+  // ---- Toolbar State ----
+  function updateToolbarState() {
+    document.querySelectorAll('.toolbar-btn[data-command]').forEach(btn => {
+      const cmd = btn.dataset.command;
+      let active = false;
+      if (cmd === 'toggleBold') active = editor.isActive('bold');
+      else if (cmd === 'toggleItalic') active = editor.isActive('italic');
+      else if (cmd === 'toggleUnderline') active = editor.isActive('underline');
+      else if (cmd === 'toggleStrike') active = editor.isActive('strike');
+      else if (cmd === 'toggleCode') active = editor.isActive('code');
+      else if (cmd === 'toggleHighlight') active = editor.isActive('highlight');
+      else if (cmd === 'toggleHeading') {
+        const level = parseInt(btn.dataset.level);
+        active = editor.isActive('heading', { level });
+      } else if (cmd === 'toggleBulletList') active = editor.isActive('bulletList');
+      else if (cmd === 'toggleOrderedList') active = editor.isActive('orderedList');
+      else if (cmd === 'toggleBlockquote') active = editor.isActive('blockquote');
+      else if (cmd === 'toggleCodeBlock') active = editor.isActive('codeBlock');
+      else if (cmd === 'setTextAlign') {
+        const align = btn.dataset.align;
+        active = editor.isActive({ textAlign: align });
+      }
+      btn.classList.toggle('active', active);
+    });
+    document.getElementById('unlinkBtn').disabled = !editor.isActive('link');
+  }
+
+  // ---- Toolbar Click ----
+  document.getElementById('toolbar').addEventListener('click', (e) => {
+    const btn = e.target.closest('.toolbar-btn');
+    if (!btn) return;
+    const cmd = btn.dataset.command;
+    const level = parseInt(btn.dataset.level);
+    const align = btn.dataset.align;
+
+    if (cmd === 'toggleBold') editor.chain().focus().toggleBold().run();
+    else if (cmd === 'toggleItalic') editor.chain().focus().toggleItalic().run();
+    else if (cmd === 'toggleUnderline') editor.chain().focus().toggleUnderline().run();
+    else if (cmd === 'toggleStrike') editor.chain().focus().toggleStrike().run();
+    else if (cmd === 'toggleCode') editor.chain().focus().toggleCode().run();
+    else if (cmd === 'toggleHighlight') editor.chain().focus().toggleHighlight().run();
+    else if (cmd === 'toggleHeading') editor.chain().focus().toggleHeading({ level }).run();
+    else if (cmd === 'toggleBulletList') editor.chain().focus().toggleBulletList().run();
+    else if (cmd === 'toggleOrderedList') editor.chain().focus().toggleOrderedList().run();
+    else if (cmd === 'toggleBlockquote') editor.chain().focus().toggleBlockquote().run();
+    else if (cmd === 'toggleCodeBlock') editor.chain().focus().toggleCodeBlock().run();
+    else if (cmd === 'setTextAlign') editor.chain().focus().setTextAlign(align).run();
+    else if (cmd === 'undo') editor.chain().focus().undo().run();
+    else if (cmd === 'redo') editor.chain().focus().redo().run();
+    else if (cmd === 'setLink') {
+      const url = window.prompt('输入链接地址：');
+      if (url) editor.chain().focus().setLink({ href: url }).run();
+    } else if (cmd === 'unsetLink') {
+      editor.chain().focus().unsetLink().run();
+    } else if (cmd === 'insertImage') {
+      const url = window.prompt('输入图片地址：');
+      if (url) editor.chain().focus().setImage({ src: url }).run();
+    }
+    updateToolbarState();
+  });
+
+  // ---- Char Count ----
+  function updateCharCount() {
+    const count = editor.storage.characterCount.characters();
+    document.getElementById('charCount').textContent = count + ' 字';
+  }
+
+  // ---- Auto-save Draft ----
+  function saveDraft() {
+    const draft = {
+      title: document.getElementById('titleInput').value,
+      slug: document.getElementById('slugInput').value,
+      desc: document.getElementById('descInput').value,
+      tags: document.getElementById('tagsInput').value,
+      cover: document.getElementById('coverInput').value,
+      draft: document.getElementById('draftSelect').value,
+      content: editor.getHTML(),
+      savedAt: new Date().toISOString(),
+    };
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    const ind = document.getElementById('autosaveIndicator');
+    ind.textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function loadDraft() {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) { alert('没有找到草稿'); return; }
+    const d = JSON.parse(raw);
+    document.getElementById('titleInput').value = d.title || '';
+    document.getElementById('slugInput').value = d.slug || '';
+    document.getElementById('descInput').value = d.desc || '';
+    document.getElementById('tagsInput').value = d.tags || '';
+    document.getElementById('coverInput').value = d.cover || '';
+    document.getElementById('draftSelect').value = d.draft || 'true';
+    editor.commands.setContent(d.content || '');
+    updateCharCount();
+  }
+
+  function clearDraft() {
+    if (!confirm('确定清除草稿？')) return;
+    localStorage.removeItem(DRAFT_KEY);
+    alert('草稿已清除');
+  }
+
+  document.getElementById('loadDraftBtn').addEventListener('click', loadDraft);
+  document.getElementById('clearDraftBtn').addEventListener('click', clearDraft);
+
+  // Auto-save every 30s
+  setInterval(saveDraft, 30000);
+
+  // ---- Auto slug ----
+  const titleInput = document.getElementById('titleInput');
+  const slugInput = document.getElementById('slugInput');
+  titleInput.addEventListener('input', () => {
+    if (!slugInput.dataset.manual) {
+      slugInput.value = titleInput.value.trim()
+        .toLowerCase()
+        .replace(/[^\w\s\u4e00-\u9fa5-]/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/--+/g, '-');
+    }
+  });
+  slugInput.addEventListener('input', () => { slugInput.dataset.manual = '1'; });
+
+  // ---- Image Upload ----
+  const fileInput = document.getElementById('fileInput');
+  const uploadPreview = document.getElementById('uploadPreview');
+  const uploadedImg = document.getElementById('uploadedImg');
+  const uploadedUrl = document.getElementById('uploadedUrl');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/upload', { method: 'POST', body: formData });
+    if (res.ok) {
+      const data = await res.json();
+      uploadPreview.style.display = 'block';
+      uploadedImg.src = data.url;
+      uploadedUrl.value = data.url;
+      editor.chain().focus().setImage({ src: data.url }).run();
+    } else {
+      const err = await res.json();
+      alert('上传失败: ' + (err.error || '未知错误'));
+    }
+    fileInput.value = '';
+  });
+
+  // ---- Drag & Drop Image ----
+  const editorEl = document.getElementById('editor');
+  editorEl.addEventListener('dragover', (e) => { e.preventDefault(); editorEl.style.outline = '2px dashed #7c3aed'; });
+  editorEl.addEventListener('dragleave', () => { editorEl.style.outline = ''; });
+  editorEl.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    editorEl.style.outline = '';
+    const file = e.dataTransfer.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/upload', { method: 'POST', body: formData });
+    if (res.ok) {
+      const data = await res.json();
+      editor.chain().focus().setImage({ src: data.url }).run();
+    }
+  });
+
+  // ---- Save ----
+  const postForm = document.getElementById('postForm');
+  const saveBtn = document.getElementById('saveBtn');
+  postForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<i class="ri-loader-line"></i>保存中...';
+    const payload = {
+      title: titleInput.value,
+      slug: slugInput.value || titleInput.value.trim().toLowerCase().replace(/\s+/g, '-'),
+      content: editor.getHTML(),
+      description: document.getElementById('descInput').value,
+      tags: document.getElementById('tagsInput').value.split(',').map(t => t.trim()).filter(Boolean),
+      coverImage: document.getElementById('coverInput').value,
+      draft: document.getElementById('draftSelect').value === 'true',
+    };
+    const res = await fetch('/api/posts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      localStorage.removeItem(DRAFT_KEY);
+      const post = await res.json();
+      window.location.href = '/admin/posts';
+    } else {
+      const err = await res.json();
+      alert('保存失败: ' + (err.error || '未知错误'));
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = '<i class="ri-save-line"></i>保存';
+    }
+  });
+
+  document.getElementById('pageTitle').textContent = '写文章';
+  updateCharCount();
+  updateToolbarState();
+</script>
+
+<style>
+  /* Toolbar */
+  .editor-toolbar {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.4rem 0.75rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.15rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    margin-bottom: 0.75rem;
+  }
+  .toolbar-group { display: flex; align-items: center; gap: 0.1rem; }
+  .toolbar-divider { width: 1px; height: 20px; background: #e2e8f0; margin: 0 0.35rem; }
+  .toolbar-spacer { flex: 1; }
+  .toolbar-btn {
+    padding: 0.3rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: #4a5568;
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px;
+    transition: all 0.15s;
+    font-family: inherit;
+    line-height: 1;
+  }
+  .toolbar-btn:hover { background: #f1f5f9; border-color: #e2e8f0; color: #7c3aed; }
+  .toolbar-btn.active { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+  .toolbar-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .toolbar-icon { font-style: normal; }
+  .toolbar-status {
+    display: flex; align-items: center; gap: 0.75rem;
+    font-size: 0.75rem; color: #a0aec0;
+    margin-left: 0.5rem;
+  }
+  .autosave-indicator { color: #48bb78; font-size: 0.72rem; }
+
+  /* Layout */
+  .editor-layout { display: grid; grid-template-columns: 1fr 280px; gap: 1.5rem; align-items: start; }
+  .editor-main { min-width: 0; }
+  .title-input-wrap { margin-bottom: 1rem; }
+  .title-input-wrap input {
+    width: 100%;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #1a202c;
+    padding: 0.5rem 0;
+    border-bottom: 2px solid #e2e8f0;
+    transition: border-color 0.2s;
+  }
+  .title-input-wrap input:focus { border-bottom-color: #7c3aed; }
+  .title-input-wrap input::placeholder { color: #a0aec0; }
+
+  /* Editor area */
+  .editor-content { min-height: 500px; padding: 0.5rem 0; outline: none; }
+  .editor-content :global(.ProseMirror) {
+    outline: none;
+    min-height: 480px;
+    padding: 0.5rem;
+    border-radius: 8px;
+    transition: background 0.2s;
+  }
+  .editor-content :global(.ProseMirror:focus) { background: #fafafa; }
+  .editor-content :global(.ProseMirror p.is-editor-empty:first-child::before) {
+    content: attr(data-placeholder);
+    color: #a0aec0; pointer-events: none; float: left; height: 0;
+  }
+  .editor-content :global(.ProseMirror h1) { font-size: 1.6rem; font-weight: 700; margin: 1.5rem 0 0.75rem; }
+  .editor-content :global(.ProseMirror h2) { font-size: 1.3rem; font-weight: 700; margin: 1.25rem 0 0.5rem; }
+  .editor-content :global(.ProseMirror h3) { font-size: 1.1rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+  .editor-content :global(.ProseMirror p) { margin: 0.75rem 0; line-height: 1.8; }
+  .editor-content :global(.ProseMirror blockquote) {
+    border-left: 4px solid #7c3aed; padding: 0.5rem 1rem; margin: 1rem 0;
+    background: rgba(124,58,237,0.05); color: #718096;
+  }
+  .editor-content :global(.ProseMirror code) {
+    background: #edf2f7; padding: 0.15em 0.4em; border-radius: 4px;
+    font-size: 0.88em; font-family: monospace;
+  }
+  .editor-content :global(.ProseMirror pre) {
+    background: #1e293b; color: #e2e8f0; padding: 1rem 1.25rem;
+    border-radius: 10px; overflow-x: auto; margin: 1rem 0;
+    position: relative;
+  }
+  .editor-content :global(.ProseMirror pre code) { background: none; padding: 0; color: inherit; font-size: 0.88em; }
+  .editor-content :global(.ProseMirror img) { max-width: 100%; border-radius: 8px; cursor: pointer; }
+  .editor-content :global(.ProseMirror ul), .editor-content :global(.ProseMirror ol) { padding-left: 1.5rem; margin: 0.75rem 0; }
+  .editor-content :global(.ProseMirror li) { margin: 0.25rem 0; }
+  .editor-content :global(.ProseMirror mark) { background: #fbbf24; color: #1a202c; padding: 0.1em 0.2em; border-radius: 3px; }
+  .editor-content :global(.ProseMirror a) { color: #7c3aed; text-decoration: underline; }
+  .editor-content :global(.ProseMirror .hljs-keyword) { color: #c792ea; }
+  .editor-content :global(.ProseMirror .hljs-string) { color: #c3e88d; }
+  .editor-content :global(.ProseMirror .hljs-comment) { color: #697098; }
+  .editor-content :global(.ProseMirror .hljs-number) { color: #f78c6c; }
+  .editor-content :global(.ProseMirror .hljs-function) { color: #82aaff; }
+
+  /* Sidebar */
+  .sidebar-section { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  .sidebar-section h3 { font-size: 0.85rem; font-weight: 600; color: #718096; margin-bottom: 1rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.5rem; }
+  .form-item { margin-bottom: 0.85rem; }
+  .form-item label { display: block; font-size: 0.8rem; color: #4a5568; margin-bottom: 0.3rem; font-weight: 500; }
+  .form-item input, .form-item textarea, .form-item select {
+    width: 100%; padding: 0.5rem; border: 1px solid #e2e8f0;
+    border-radius: 6px; font-size: 0.85rem; outline: none; transition: border-color 0.2s; font-family: inherit;
+  }
+  .form-item input:focus, .form-item textarea:focus { border-color: #7c3aed; }
+  .form-item textarea { resize: vertical; }
+  .form-actions { margin-top: 1rem; }
+  .form-actions .btn { width: 100%; justify-content: center; }
+
+  @media (max-width: 768px) {
+    .editor-layout { grid-template-columns: 1fr; }
+    .editor-sidebar { position: static; }
+    .editor-toolbar {
+      overflow-x: auto;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .editor-toolbar::-webkit-scrollbar { display: none; }
+    .toolbar-btn { min-width: 36px; flex-shrink: 0; }
+    .toolbar-status { display: none; }
+    .title-input-wrap input { font-size: 1.3rem; }
+  }
+</style>

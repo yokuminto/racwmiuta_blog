@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { db } from '../db';
+import { posts } from '../db/schema';
+import { desc } from 'drizzle-orm';
+
+const allPosts = await db.select().from(posts).orderBy(desc(posts.createdAt));
+const published = allPosts.filter(p => !p.draft);
+
+// Group by year and month
+const grouped: Record<string, Record<string, typeof published>> = {};
+for (const post of published) {
+  const d = new Date(post.createdAt);
+  const year = String(d.getFullYear());
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  if (!grouped[year]) grouped[year] = {};
+  if (!grouped[year][month]) grouped[year][month] = [];
+  grouped[year][month].push(post);
+}
+
+const years = Object.keys(grouped).sort((a, b) => Number(b) - Number(a));
+const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+---
+
+<BaseLayout title="归档 - 长夜巡灯" description="长夜巡灯全部文章归档">
+  <div class="archive-layout">
+    <h2 style="font-family:'Noto Serif SC',serif;font-size:1.5rem;font-weight:700;color:#1a202c;margin-bottom:1.5rem;">
+      文章归档
+    </h2>
+
+    {years.map(year => (
+      <section>
+        <h2>{year} 年</h2>
+        {Object.keys(grouped[year]).sort((a, b) => Number(b) - Number(a)).map(month => (
+          <div>
+            <h3 style="font-size:0.9rem;color:#718096;font-weight:500;margin:1rem 0 0.5rem;">
+              {monthNames[Number(month) - 1]}
+            </h3>
+            <ul class="archive-list">
+              {grouped[year][month].map(post => (
+                <li>
+                  <span class="archive-date">
+                    {new Date(post.createdAt).toLocaleDateString('zh-CN', { month:'2-digit', day:'2-digit' })}
+                  </span>
+                  <a href={`/posts/${post.slug}`}>{post.title}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    ))}
+
+    {published.length === 0 && (
+      <p class="no-post">暂无文章</p>
+    )}
+  </div>
+</BaseLayout>

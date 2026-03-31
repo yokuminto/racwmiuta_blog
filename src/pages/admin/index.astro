@@ -1,0 +1,243 @@
+---
+import '../../styles/global.css';
+const cookie = Astro.request.headers.get('cookie') || '';
+const match = cookie.match(/auth_token=([^;]+)/);
+if (!match) return Astro.redirect('/admin/login');
+---
+
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理后台 - 长夜巡灯</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.min.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --sidebar-w: 240px;
+      --top-h: 60px;
+      --bg: #f8fafc;
+      --sidebar-bg: #1e1e2e;
+      --sidebar-hover: #2a2a3e;
+      --accent: #7c3aed;
+      --text: #2d3748;
+      --muted: #718096;
+      --border: #e2e8f0;
+    }
+    body { font-family: 'Noto Sans SC', sans-serif; background: var(--bg); color: var(--text); }
+    .admin-layout { display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--sidebar-bg);
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      display: flex;
+      flex-direction: column;
+      z-index: 100;
+    }
+    .sidebar-logo {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .sidebar-logo h2 {
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    .sidebar-logo span {
+      color: rgba(255,255,255,0.4);
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+    .sidebar-nav { flex: 1; padding: 1rem 0; overflow-y: auto; }
+    .nav-section { margin-bottom: 1.5rem; }
+    .nav-section-title {
+      padding: 0.5rem 1.5rem;
+      color: rgba(255,255,255,0.3);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.65rem 1.5rem;
+      color: rgba(255,255,255,0.6);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+      border-left: 3px solid transparent;
+    }
+    .nav-item i { font-size: 1.1rem; }
+    .nav-item:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-item.active {
+      background: rgba(124,58,237,0.2);
+      color: #a78bfa;
+      border-left-color: var(--accent);
+    }
+    .sidebar-footer { padding: 1rem 1.5rem; border-top: 1px solid rgba(255,255,255,0.06); }
+    .logout-btn {
+      display: flex; align-items: center; gap: 0.7rem;
+      width: 100%; padding: 0.65rem 0;
+      color: rgba(255,255,255,0.5);
+      background: none; border: none;
+      font-size: 0.9rem; cursor: pointer;
+      transition: color 0.2s;
+    }
+    .logout-btn:hover { color: #f87171; }
+    .logout-btn i { font-size: 1.1rem; }
+
+    /* Topbar */
+    .topbar {
+      height: var(--top-h);
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 1rem; }
+    .hamburger {
+      display: none;
+      background: none; border: none;
+      font-size: 1.4rem; color: var(--text);
+      cursor: pointer; padding: 0.25rem;
+    }
+    .topbar h1 { font-size: 1.1rem; font-weight: 600; }
+    .topbar-actions { display: flex; gap: 0.75rem; align-items: center; }
+    .btn {
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      transition: all 0.2s;
+      border: none;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #6d28d9; }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--bg); color: var(--text); }
+    .btn-danger { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .btn-danger:hover { background: #fee2e2; }
+    .btn i { font-size: 0.95rem; }
+
+    .content { padding: 2rem; }
+
+    /* Mobile */
+    @media (max-width: 768px) {
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.25s ease;
+      }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay {
+        display: none;
+        position: fixed; inset: 0;
+        background: rgba(0,0,0,0.4);
+        z-index: 99;
+      }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0 !important; }
+      .topbar { padding: 0 1rem; }
+      .hamburger { display: flex; }
+      .content { padding: 1rem; }
+      .topbar h1 { font-size: 0.95rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <h2>长夜巡灯</h2>
+        <span>管理后台</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">内容</div>
+          <a href="/admin/" class="nav-item" id="nav-dashboard">
+            <i class="ri-dashboard-line"></i>仪表盘
+          </a>
+          <a href="/admin/posts" class="nav-item" id="nav-posts">
+            <i class="ri-article-line"></i>文章管理
+          </a>
+          <a href="/admin/new" class="nav-item" id="nav-new">
+            <i class="ri-edit-line"></i>写文章
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">系统</div>
+          <a href="/admin/settings" class="nav-item" id="nav-settings">
+            <i class="ri-settings-line"></i>网站设置
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <button class="logout-btn" onclick="logout()">
+          <i class="ri-logout-box-r-line"></i>退出登录
+        </button>
+      </div>
+    </aside>
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <div class="main">
+      <div class="topbar">
+        <div class="topbar-left">
+          <button class="hamburger" id="sidebarToggle">☰</button>
+          <h1 id="pageTitle">仪表盘</h1>
+        </div>
+        <div class="topbar-actions">
+          <a href="/" target="_blank" class="btn btn-ghost">
+            <i class="ri-external-link-line"></i>查看站点
+          </a>
+        </div>
+      </div>
+      <div class="content" id="adminContent">
+        <slot />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function highlightNav() {
+      const path = window.location.pathname;
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      if (path === '/admin/') document.getElementById('nav-dashboard')?.classList.add('active');
+      else if (path === '/admin/posts') document.getElementById('nav-posts')?.classList.add('active');
+      else if (path === '/admin/new') document.getElementById('nav-new')?.classList.add('active');
+      else if (path.startsWith('/admin/settings')) document.getElementById('nav-settings')?.classList.add('active');
+    }
+    highlightNav();
+
+    // Mobile sidebar toggle
+    const toggle = document.getElementById('sidebarToggle');
+    const overlay = document.getElementById('sidebarOverlay');
+    const sidebar = document.querySelector('.sidebar');
+    function closeSidebar() {
+      sidebar?.classList.remove('open');
+      overlay?.classList.remove('open');
+    }
+    toggle?.addEventListener('click', () => {
+      sidebar?.classList.toggle('open');
+      overlay?.classList.toggle('open');
+    });
+    overlay?.addEventListener('click', closeSidebar);
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location.href = '/admin/login';
+    }
+
+    window.logout = logout;
+  </script>
+</body>
+</html>

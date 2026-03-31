@@ -1,0 +1,16 @@
+---
+import PostLayout from '../../layouts/PostLayout.astro';
+import { db } from '../../db';
+import { posts, settings } from '../../db/schema';
+import { eq } from 'drizzle-orm';
+
+const { slug } = Astro.params;
+
+const post = await db.select().from(posts).where(eq(posts.slug, slug || '')).get();
+
+if (!post || post.draft) {
+  return Astro.redirect('/404');
+}
+---
+
+<PostLayout post={post} />

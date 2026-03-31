@@ -1,0 +1,104 @@
+---
+import Admin from './index.astro';
+
+const cookie = Astro.request.headers.get('cookie') || '';
+if (!cookie.match(/auth_token=/)) return Astro.redirect('/admin/login');
+---
+
+<Admin>
+  <div class="dashboard">
+    <div class="dash-header">
+      <h2>文章管理</h2>
+      <a href="/admin/new" class="btn btn-primary"><i class="ri-add-line"></i>新建文章</a>
+    </div>
+
+    <div class="filter-bar">
+      <select id="filterDraft" onchange="loadPosts()" style="padding:0.4rem 0.75rem;border:1px solid #e2e8f0;border-radius:6px;font-size:0.85rem;">
+        <option value="">全部</option>
+        <option value="false">已发布</option>
+        <option value="true">草稿</option>
+      </select>
+    </div>
+
+    <table class="posts-table">
+      <thead>
+        <tr>
+          <th>标题</th>
+          <th>标签</th>
+          <th>状态</th>
+          <th>日期</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="postsTable"></tbody>
+    </table>
+
+    <div id="loading" style="text-align:center;padding:2rem;color:#718096;">加载中...</div>
+    <div id="empty" style="display:none;text-align:center;padding:3rem;color:#718096;">
+      <i class="ri-file-list-3-line" style="font-size:3rem;"></i>
+      <p style="margin-top:0.5rem;">暂无文章</p>
+    </div>
+  </div>
+</Admin>
+
+<script>
+  async function loadPosts() {
+    const draft = document.getElementById('filterDraft').value;
+    const url = '/api/posts' + (draft ? '?draft=' + draft : '');
+    const res = await fetch(url);
+    const posts = await res.json();
+    const tbody = document.getElementById('postsTable');
+    const loading = document.getElementById('loading');
+    const empty = document.getElementById('empty');
+
+    loading.style.display = 'none';
+    if (posts.length === 0) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    tbody.innerHTML = posts.map(p => `
+      <tr data-id="${p.id}">
+        <td><a href="/posts/${p.slug}" target="_blank">${p.title}</a></td>
+        <td>${p.tags ? JSON.parse(p.tags).map(t => `<span class="tag">#${t}</span>`).join('') : '—'}</td>
+        <td><span class="status-badge ${p.draft ? 'draft' : 'published'}">${p.draft ? '草稿' : '已发布'}</span></td>
+        <td>${new Date(p.created_at).toLocaleDateString('zh-CN')}</td>
+        <td>
+          <a href="/admin/edit/${p.id}" class="btn-icon" title="编辑"><i class="ri-edit-line"></i></a>
+          <button class="btn-icon danger" onclick="deletePost(${p.id})" title="删除"><i class="ri-delete-bin-line"></i></button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  async function deletePost(id) {
+    if (!confirm('确定要删除这篇文章吗？')) return;
+    const res = await fetch('/api/posts/' + id, { method: 'DELETE' });
+    if (res.ok) loadPosts();
+    else alert('删除失败');
+  }
+
+  document.getElementById('pageTitle').textContent = '文章管理';
+  loadPosts();
+</script>
+
+<style>
+  .dash-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+  .dash-header h2 { font-size: 1.2rem; font-weight: 600; }
+  .filter-bar { margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: center; }
+  .posts-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .posts-table th { background: #f8fafc; padding: 0.75rem 1rem; text-align: left; font-size: 0.8rem; font-weight: 600; color: #718096; border-bottom: 1px solid #e2e8f0; }
+  .posts-table td { padding: 0.75rem 1rem; font-size: 0.9rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  .posts-table tr:last-child td { border-bottom: none; }
+  .posts-table a { color: #2d3748; text-decoration: none; font-weight: 500; }
+  .posts-table a:hover { color: #7c3aed; }
+  .status-badge { padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; }
+  .status-badge.published { background: #d1fae5; color: #065f46; }
+  .status-badge.draft { background: #fef3c7; color: #92400e; }
+  .tag { font-size: 0.75rem; color: #7c3aed; background: rgba(124,58,237,0.1); padding: 0.1rem 0.4rem; border-radius: 4px; margin-right: 0.25rem; }
+  .btn-icon { background: none; border: none; cursor: pointer; color: #718096; font-size: 1.1rem; padding: 0.25rem 0.4rem; border-radius: 6px; transition: all 0.2s; display: inline-flex; }
+  .btn-icon:hover { background: #f1f5f9; color: #7c3aed; }
+  .btn-icon.danger:hover { background: #fef2f2; color: #dc2626; }
+</style>

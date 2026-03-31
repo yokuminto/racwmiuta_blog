@@ -1,0 +1,107 @@
+---
+import Admin from './index.astro';
+const cookie = Astro.request.headers.get('cookie') || '';
+if (!cookie.match(/auth_token=/)) return Astro.redirect('/admin/login');
+---
+
+<Admin>
+  <div class="settings-page">
+    <div class="settings-card">
+      <h2>网站设置</h2>
+      <form id="settingsForm">
+        <div class="form-group">
+          <label>网站标题</label>
+          <input type="text" id="site_title" />
+        </div>
+        <div class="form-group">
+          <label>副标题</label>
+          <input type="text" id="site_subtitle" />
+        </div>
+        <div class="form-group">
+          <label>网站描述（SEO）</label>
+          <textarea id="site_description" rows="3"></textarea>
+        </div>
+        <div class="form-group">
+          <label>每页文章数</label>
+          <input type="number" id="posts_per_page" min="1" max="50" />
+        </div>
+        <div class="form-group">
+          <label>评论开关</label>
+          <select id="allow_comments">
+            <option value="true">开启</option>
+            <option value="false">关闭</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" id="saveBtn"><i class="ri-save-line"></i>保存设置</button>
+        <div id="msg" style="margin-top:1rem;font-size:0.9rem;"></div>
+      </form>
+    </div>
+  </div>
+</Admin>
+
+<script>
+  async function loadSettings() {
+    const res = await fetch('/api/settings');
+    if (res.ok) {
+      const settings = await res.json();
+      for (const [key, value] of Object.entries(settings)) {
+        const el = document.getElementById(key);
+        if (el) el.value = value as string;
+      }
+    }
+  }
+
+  document.getElementById('pageTitle').textContent = '网站设置';
+
+  document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('saveBtn') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="ri-loader-line"></i>保存中...';
+
+    const payload = {
+      site_title: (document.getElementById('site_title') as HTMLInputElement).value,
+      site_subtitle: (document.getElementById('site_subtitle') as HTMLInputElement).value,
+      site_description: (document.getElementById('site_description') as HTMLInputElement).value,
+      posts_per_page: (document.getElementById('posts_per_page') as HTMLInputElement).value,
+      allow_comments: (document.getElementById('allow_comments') as HTMLSelectElement).value,
+    };
+
+    const res = await fetch('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const msg = document.getElementById('msg');
+    if (res.ok) {
+      msg.style.color = '#059669';
+      msg.textContent = '✓ 保存成功';
+    } else {
+      msg.style.color = '#dc2626';
+      msg.textContent = '✗ 保存失败';
+    }
+    btn.disabled = false;
+    btn.innerHTML = '<i class="ri-save-line"></i>保存设置';
+    setTimeout(() => { msg.textContent = ''; }, 3000);
+  });
+
+  loadSettings();
+</script>
+
+<style>
+  .settings-page { max-width: 640px; }
+  .settings-card { background: #fff; border-radius: 12px; padding: 2rem; border: 1px solid #e2e8f0; }
+  .settings-card h2 { font-size: 1.2rem; font-weight: 600; margin-bottom: 1.5rem; padding-bottom: 0.75rem; border-bottom: 1px solid #e2e8f0; }
+  .form-group { margin-bottom: 1.25rem; }
+  .form-group label { display: block; font-size: 0.85rem; font-weight: 500; color: #4a5568; margin-bottom: 0.4rem; }
+  .form-group input, .form-group textarea, .form-group select {
+    width: 100%; padding: 0.6rem 0.75rem;
+    border: 1px solid #e2e8f0; border-radius: 8px;
+    font-size: 0.9rem; outline: none;
+    transition: border-color 0.2s;
+    font-family: inherit;
+  }
+  .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: #7c3aed; }
+  .form-group textarea { resize: vertical; }
+</style>

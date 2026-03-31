@@ -1,0 +1,57 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { db } from '../db';
+import { posts, settings } from '../db/schema';
+import { eq, desc } from 'drizzle-orm';
+
+// Fetch site title from settings
+const siteTitleRecord = await db.select().from(settings).where(eq(settings.key, 'site_title')).get();
+const siteTitle = siteTitleRecord?.value || '长夜巡灯';
+
+const allPosts = await db.select().from(posts).orderBy(desc(posts.createdAt));
+const publishedPosts = allPosts.filter(p => !p.draft);
+---
+
+<BaseLayout title={`${siteTitle} - 记录生活中的点滴`}>
+  <div class="home-layout">
+    <section class="banner">
+      <div class="banner-text">
+        <h1>长夜巡灯</h1>
+        <p>记录生活中的点滴，留下回忆与怀恋</p>
+      </div>
+    </section>
+
+    <section class="timeline">
+      {publishedPosts.length === 0 ? (
+        <p class="no-post">还没有文章，敬请期待~</p>
+      ) : (
+        publishedPosts.map(post => (
+          <div class="timeline-item">
+            <time class="timeline-date" datetime={new Date(post.createdAt).toISOString()}>
+              {new Date(post.createdAt).toLocaleDateString('zh-CN', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+              })}
+            </time>
+            <div class="timeline-content">
+              <h2 class="timeline-title">
+                <a href={`/posts/${post.slug}`}>{post.title}</a>
+              </h2>
+              {post.description && (
+                <p class="timeline-desc">{post.description}</p>
+              )}
+              {post.tags && (
+                <div class="timeline-tags">
+                  {JSON.parse(post.tags).map((tag: string) => (
+                    <span class="tag">#{tag}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))
+      )}
+    </section>
+  </div>
+</BaseLayout>

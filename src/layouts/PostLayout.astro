@@ -1,0 +1,146 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  post: {
+    id: number;
+    slug: string;
+    title: string;
+    content: string;
+    description: string | null;
+    tags: string | null;
+    coverImage: string | null;
+    draft: boolean;
+    createdAt: Date | string | number;
+    updatedAt: Date | string | number;
+  };
+}
+
+const { post } = Astro.props;
+
+const createdAt = new Date(post.createdAt);
+const updatedAt = new Date(post.updatedAt);
+const textContent = post.content.replace(/<[^>]+>/g, '');
+const readingTime = Math.max(1, Math.ceil(textContent.length / 400));
+
+const formattedDate = createdAt.toLocaleDateString('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+
+const parsedTags: string[] = post.tags ? JSON.parse(post.tags) : [];
+
+const siteUrl = 'http://98.142.241.173:4321';
+const postUrl = `${siteUrl}/posts/${post.slug}`;
+const ogImage = post.coverImage || undefined;
+
+// JSON-LD structured data
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.title,
+  description: post.description || undefined,
+  url: postUrl,
+  datePublished: createdAt.toISOString(),
+  dateModified: updatedAt.toISOString(),
+  author: {
+    '@type': 'Person',
+    name: '巡夜子',
+    url: siteUrl,
+  },
+  publisher: {
+    '@type': 'Person',
+    name: '长夜巡灯',
+  },
+  keywords: parsedTags.join(', '),
+  wordCount: textContent.length,
+  articleBody: textContent.slice(0, 5000), // truncate for safety
+};
+---
+
+<BaseLayout
+  title={`${post.title} - 长夜巡灯`}
+  description={post.description || undefined}
+  ogImage={ogImage}
+  ogType="article"
+  canonicalUrl={postUrl}
+>
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} slot="head" />
+  <script is:inline define:vars={{ postId: post.id }}>
+    (async () => {
+      try {
+        const res = await fetch(`/api/posts/${postId}/view`, { method: 'POST' });
+        const data = await res.json();
+        document.getElementById('view-count-num').textContent = data.view_count;
+      } catch (e) {
+        document.getElementById('view-count-num').textContent = '—';
+      }
+    })();
+  </script>
+
+  <!-- Giscus Comments (GitHub Discussions) -->
+  <script
+    src="https://giscus.app/client.js"
+    data-repo="YOUR_GITHUB_USERNAME/YOUR_REPO"
+    data-repo-id="YOUR_REPO_ID"
+    data-category="Announcements"
+    data-category-id="YOUR_CATEGORY_ID"
+    data-mapping="pathname"
+    data-strict="0"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="preferred_color_scheme"
+    data-lang="zh-CN"
+    data-loading="lazy"
+    crossorigin="anonymous"
+    async
+  />
+  <article class="post-layout">
+    <header class="post-header">
+      <h1 class="post-title">{post.title}</h1>
+      <div class="post-meta">
+        <span>
+          <i class="ri-calendar-line"></i>
+          <time datetime={createdAt.toISOString()}>{formattedDate}</time>
+        </span>
+        <span class="reading-time">
+          <i class="ri-time-line"></i>
+          {readingTime} 分钟阅读
+        </span>
+        <span class="view-count" id="view-count">
+          <i class="ri-eye-line"></i>
+          <span id="view-count-num">加载中…</span> 次阅读
+        </span>
+      </div>
+      {parsedTags.length > 0 && (
+        <div class="post-tags">
+          {parsedTags.map((tag: string) => (
+            <a href={`/tags/${encodeURIComponent(tag)}`} class="tag">#{tag}</a>
+          ))}
+        </div>
+      )}
+    </header>
+    <div class="post-content" set:html={post.content} />
+
+    <!-- Comments -->
+    <section class="post-comments" id="comments">
+      <div class="comments-divider">
+        <span class="comments-title">
+          <i class="ri-chat-3-line"></i> 评论区
+        </span>
+      </div>
+      <div class="giscus-wrapper" id="giscus-wrapper">
+        <div class="giscus-placeholder">
+          <p>⚙️ 评论区正在加载中…</p>
+          <p class="giscus-hint">
+            若无法显示，请确保已在
+            <a href="https://giscus.app" target="_blank" rel="noopener">giscus.app</a>
+            配置正确的 GitHub 仓库信息。
+          </p>
+        </div>
+      </div>
+    </section>
+  </article>
+</BaseLayout>

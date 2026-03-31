@@ -1,0 +1,35 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { db } from '../db';
+import { posts } from '../db/schema';
+
+const allPosts = await db.select().from(posts);
+const published = allPosts.filter(p => !p.draft);
+
+// Collect all tags
+const tagCount: Record<string, number> = {};
+for (const post of published) {
+  if (post.tags) {
+    const tags = JSON.parse(post.tags) as string[];
+    for (const tag of tags) {
+      tagCount[tag] = (tagCount[tag] || 0) + 1;
+    }
+  }
+}
+
+const sortedTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]);
+---
+
+<BaseLayout title="标签 - 长夜巡灯" description="长夜巡灯文章标签">
+  <div class="tags-layout">
+    <h2>标签云</h2>
+    <div class="tags-cloud">
+      {sortedTags.length === 0 && <span style="color:#718096;">暂无标签</span>}
+      {sortedTags.map(([tag, count]) => (
+        <a href={`/tags/${encodeURIComponent(tag)}`} class="tag-item" title={`${count} 篇`}>
+          {tag} ({count})
+        </a>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

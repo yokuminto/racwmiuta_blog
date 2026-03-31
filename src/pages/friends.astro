@@ -1,0 +1,41 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="友链 - 长夜巡灯" description="长夜巡灯友链页面">
+  <div class="friends-layout">
+    <h1>友情链接</h1>
+    <p class="friends-desc">
+      欢迎交换友链！如果你有优质博客（原创内容、活跃更新），欢迎在下面留言或通过联系方式找到我。
+    </p>
+
+    <div class="friends-info">
+      <p><strong>本站信息</strong></p>
+      <p>名称：长夜巡灯</p>
+      <p>网址：https://elykia.cn</p>
+      <p>简介：记录生活中的点滴</p>
+      <p>RSS：暂未开启</p>
+    </div>
+
+    <h2 style="font-family:'Noto Serif SC',serif;font-size:1.2rem;font-weight:700;color:#1a202c;margin-bottom:1rem;">
+      我的朋友们
+    </h2>
+
+    <div class="friends-grid">
+      <a href="https://luotianyi.vc" target="_blank" class="friend-card">
+        <div class="friend-name">Luminous' Home</div>
+        <div class="friend-desc">记录生活中的点滴，分享网络与计算机技术</div>
+      </a>
+      <a href="https://www.wikimoe.com" target="_blank" class="friend-card">
+        <div class="friend-name">维基萌</div>
+        <div class="friend-desc">ACG 与技术博客，萌即是正义</div>
+      </a>
+      <a href="https://blog.elykia.cn" target="_blank" class="friend-card">
+        <div class="friend-name">致以无瑕之人</div>
+        <div class="friend-desc">安和鱼的技术与生活博客</div>
+      </a>
+    </div>
+
+    {false && <p class="no-post" style="padding:2rem 0;">暂无友链，敬请期待~</p>}
+  </div>
+</BaseLayout>

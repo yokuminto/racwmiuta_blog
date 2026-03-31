@@ -1,0 +1,228 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+  ogImage?: string;
+  ogType?: string;
+  canonicalUrl?: string;
+}
+const {
+  title,
+  description = '记录生活中的点滴',
+  ogImage,
+  ogType = 'website',
+  canonicalUrl = Astro.url.href,
+} = Astro.props;
+
+const siteUrl = 'http://98.142.241.173:4321';
+const defaultOgImage = `${siteUrl}/og-default.png`;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <link rel="canonical" href={canonicalUrl} />
+    <!-- Open Graph -->
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImage || defaultOgImage} />
+    <meta property="og:site_name" content="长夜巡灯" />
+    <meta property="og:locale" content="zh_CN" />
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage || defaultOgImage} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.min.css" rel="stylesheet" />
+    <!-- RSS Feed -->
+    <link rel="alternate" type="application/rss+xml" title="长夜巡灯 RSS Feed" href="/rss.xml" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <style is:global>
+      @import '../styles/global.css';
+    </style>
+    <slot name="head" />
+  </head>
+  <body>
+    <div class="page-wrapper">
+      <header class="site-header">
+        <div class="header-inner">
+          <a href="/" class="site-title">长夜巡灯</a>
+          <nav class="site-nav">
+            <a href="/">首页</a>
+            <a href="/archive">归档</a>
+            <a href="/tags">标签</a>
+            <a href="/about">关于</a>
+            <a href="/friends">友链</a>
+          </nav>
+          <button class="hamburger" id="hamburgerBtn" aria-label="打开菜单" aria-expanded="false">
+            <i class="ri-menu-line"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Mobile Nav Overlay -->
+      <div class="mobile-nav-overlay" id="mobileNavOverlay">
+        <div class="mobile-nav-drawer" id="mobileNavDrawer">
+          <button class="mobile-nav-close" id="mobileNavClose" aria-label="关闭菜单">
+            <i class="ri-close-line"></i>
+          </button>
+          <nav class="mobile-nav-links">
+            <a href="/">首页</a>
+            <a href="/archive">归档</a>
+            <a href="/tags">标签</a>
+            <a href="/about">关于</a>
+            <a href="/friends">友链</a>
+          </nav>
+        </div>
+      </div>
+
+      <div class="page-content">
+        <aside class="sidebar">
+          <!-- Author Card -->
+          <div class="author-card">
+            <div class="author-avatar">
+              <div class="avatar-placeholder">巡</div>
+            </div>
+            <h2 class="author-name">长夜巡灯</h2>
+            <p class="author-nick">@巡夜子</p>
+            <p class="author-bio">记录生活中的点滴，<br/>留下回忆与怀恋。</p>
+            <div class="author-links">
+              <a href="/admin/login" class="author-link" title="管理后台">
+                <i class="ri-settings-3-line"></i>
+              </a>
+              <a href="https://github.com" target="_blank" class="author-link" title="GitHub">
+                <i class="ri-github-line"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Quick Stats -->
+          <div class="sidebar-widget">
+            <div class="widget-title">博客信息</div>
+            <div class="stats-grid">
+              <div class="stat-item">
+                <span class="stat-num" id="statPosts">—</span>
+                <span class="stat-label">文章</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-num">—</span>
+                <span class="stat-label">标签</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Posts -->
+          <div class="sidebar-widget">
+            <div class="widget-title">最近文章</div>
+            <ul class="recent-list" id="recentList">
+              <li class="recent-item loading">加载中...</li>
+            </ul>
+          </div>
+
+          <!-- Tag Cloud -->
+          <div class="sidebar-widget">
+            <div class="widget-title">标签云</div>
+            <div class="tag-cloud" id="tagCloud">
+              <span class="tag-cloud-loading">加载中...</span>
+            </div>
+          </div>
+        </aside>
+
+        <main class="main-content">
+          <slot />
+        </main>
+      </div>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <p>© 2026 <a href="/">长夜巡灯</a> · 用 Astro + SQLite 构建 · <a href="/rss.xml" target="_blank"><i class="ri-rss-line"></i> RSS</a></p>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      // Load recent posts and stats
+      async function loadSidebar() {
+        try {
+          const res = await fetch('/api/posts');
+          const posts = await res.json();
+          const published = posts.filter(p => !p.draft);
+
+          // Update post count
+          const statEl = document.getElementById('statPosts');
+          if (statEl) statEl.textContent = String(published.length);
+
+          // Recent posts
+          const recentList = document.getElementById('recentList');
+          if (recentList) {
+            const recent = published.slice(0, 5);
+            if (recent.length === 0) {
+              recentList.innerHTML = '<li class="recent-item">暂无文章</li>';
+            } else {
+              recentList.innerHTML = recent.map(p => `
+                <li class="recent-item">
+                  <a href="/posts/${p.slug}">${p.title}</a>
+                </li>
+              `).join('');
+            }
+          }
+        } catch (e) {
+          const recentList = document.getElementById('recentList');
+          if (recentList) recentList.innerHTML = '<li class="recent-item">加载失败</li>';
+        }
+
+        // Load tag cloud
+        try {
+          const tagRes = await fetch('/api/tags');
+          const tagData = await tagRes.json();
+          const tagCloud = document.getElementById('tagCloud');
+          if (tagCloud && tagData.length > 0) {
+            const maxCount = Math.max(...tagData.map(t => t.count));
+            tagCloud.innerHTML = tagData.map(t => {
+              const ratio = t.count / maxCount;
+              const size = ratio > 0.6 ? 'size-l' : ratio > 0.3 ? 'size-m' : 'size-s';
+              return `<a href="/tags/${encodeURIComponent(t.tag)}" class="tag-cloud-item ${size}">#${t.tag}</a>`;
+            }).join('');
+          } else if (tagCloud) {
+            tagCloud.innerHTML = '<span class="tag-cloud-loading">暂无标签</span>';
+          }
+        } catch (e) {
+          const tagCloud = document.getElementById('tagCloud');
+          if (tagCloud) tagCloud.innerHTML = '<span class="tag-cloud-loading">加载失败</span>';
+        }
+      }
+      loadSidebar();
+
+      // Mobile nav
+      const hamburgerBtn = document.getElementById('hamburgerBtn');
+      const overlay = document.getElementById('mobileNavOverlay');
+      const drawer = document.getElementById('mobileNavDrawer');
+      const closeBtn = document.getElementById('mobileNavClose');
+
+      function openMobileNav() {
+        overlay.classList.add('active');
+        drawer.classList.add('open');
+        hamburgerBtn.setAttribute('aria-expanded', 'true');
+        document.body.style.overflow = 'hidden';
+      }
+      function closeMobileNav() {
+        overlay.classList.remove('active');
+        drawer.classList.remove('open');
+        hamburgerBtn.setAttribute('aria-expanded', 'false');
+        document.body.style.overflow = '';
+      }
+      hamburgerBtn?.addEventListener('click', openMobileNav);
+      closeBtn?.addEventListener('click', closeMobileNav);
+      overlay?.addEventListener('click', (e) => { if (e.target === overlay) closeMobileNav(); });
+    </script>
+  </body>
+</html>
