@@ -22,3 +22,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+data/blog.db
+data/blog.db-shm
+data/blog.db-wal
